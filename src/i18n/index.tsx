@@ -42,14 +42,10 @@ export const I18nProvider: ParentComponent = (props) => {
     const t = i18n.translator(dict);
 
     return (
-        <I18nContext.Provider value={{ t, locale, setLocale }}>
+        <I18nContext value={{ t, locale, setLocale }}>
             {props.children}
-        </I18nContext.Provider>
+        </I18nContext>
     );
 };
 
-export const useLocale = () => {
-    const context = useContext(I18nContext);
-    if (!context) throw new Error("useLocale must be used within I18nProvider");
-    return context;
-};
+export const useLocale = () => useContext(I18nContext);

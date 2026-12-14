@@ -1,5 +1,5 @@
-import { type Component, type JSX, Show } from "solid-js";
-import { Portal } from "solid-js/web";
+import { type Component, Show } from "solid-js";
+import { type JSX, Portal } from "@solidjs/web";
 import "./Modal.scss"
 
 interface ModalProps {

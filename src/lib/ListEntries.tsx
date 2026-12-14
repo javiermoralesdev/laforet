@@ -1,4 +1,4 @@
-import { createMemo, createResource, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, Errored, For, Loading, refresh, Show } from "solid-js";
 import { pb } from "../lib/pocketbase";
 import { useNavigate } from "@solidjs/router";
 import Modal from "../lib/Modal";
@@ -34,12 +34,17 @@ function logOut() {
     pb.authStore.clear();
 }
 
+function formatError(err: unknown): string {
+    return err instanceof Error ? err.message : String(err);
+}
+
 export default function ListEntry() {
     const { t } = useLocale();
     const navigate = useNavigate();
 
     // Moved the fetcher inside so it can use t() for fallback decryption error messages
-    const [entries, { refetch }] = createResource(vaultKey, async (key) => {
+    const entries = createMemo(async () => {
+        const key = vaultKey();
         if (!key) return [];
         const rawEntries = await pb.collection("entries").getFullList<EntrySummary>({
             sort: "-created",
@@ -61,7 +66,7 @@ export default function ListEntry() {
     const [entryToDelete, setEntryToDelete] = createSignal<EntrySummary | null>(null);
     const [searchQuery, setSearchQuery] = createSignal("");
 
-    const filteredEntries = createMemo(() => filterEntriesByTitle(entries() || [], searchQuery()));
+    const filteredEntries = createMemo(() => filterEntriesByTitle(entries(), searchQuery()));
 
     function promptDelete(entry: EntrySummary) {
         setEntryToDelete(entry);
@@ -73,11 +78,11 @@ export default function ListEntry() {
         setEntryToDelete(null);
         try {
             await pb.collection("entries").delete(target.id);
-            refetch();
+            refresh(entries);
             setModalMessage(t("list_del_success"));
             setErrorOpen(true);
         } catch (err) {
-            setModalMessage(t("error") + " " + (err instanceof Error ? err.message : String(err)));
+            setModalMessage(t("error") + " " + formatError(err));
             setErrorOpen(true);
         }
     }
@@ -89,7 +94,7 @@ export default function ListEntry() {
                     <h2>{t("list_title")}</h2>
                     <div class={styles.actions}>
                         <LanguageSwitcher />
-                        <button class={styles.secondaryBtn} onClick={refetch}>
+                        <button class={styles.secondaryBtn} onClick={() => refresh(entries)}>
                             {t("list_refresh")}
                         </button>
                         <button class={styles.dangerBtn} onClick={logOut}>
@@ -101,89 +106,83 @@ export default function ListEntry() {
                     </div>
                 </div>
                 
-                <Show when={entries.loading}>
-                    <p>{t("list_loading")}</p>
-                </Show>
-                
-                <Show when={entries.error}>
-                    <p>{t("error")} {entries.error.message}</p>
-                </Show>
-
-                {/* Client-side Search by Title */}
-                <Show when={!entries.loading && !entries.error && ((entries()?.length ?? 0) > 0 || searchQuery().trim() !== "")}>
-                    <div class={styles.searchContainer}>
-                        <div class={styles.searchWrapper}>
-                            <input
-                                type="text"
-                                class={styles.searchInput}
-                                placeholder={t("list_search_placeholder")}
-                                value={searchQuery()}
-                                onInput={(e) => setSearchQuery(e.currentTarget.value)}
-                                onKeyDown={(e) => {
-                                    if (e.key === "Escape") setSearchQuery("");
-                                }}
-                                aria-label={t("list_search_placeholder")}
-                            />
-                            <svg
-                                class={styles.searchIcon}
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                aria-hidden="true"
-                            >
-                                <circle cx="11" cy="11" r="8" />
-                                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                            </svg>
-                            <Show when={searchQuery().trim() !== ""}>
-                                <button
-                                    type="button"
-                                    class={styles.clearBtn}
-                                    onClick={() => setSearchQuery("")}
-                                    aria-label={t("list_search_clear")}
-                                    title={t("list_search_clear")}
-                                >
-                                    ✕
-                                </button>
-                            </Show>
-                        </div>
-                    </div>
-                </Show>
-                
-                <Show when={!entries.loading && !entries.error}>
-                    <Show 
-                        when={(entries()?.length ?? 0) > 0} 
-                        fallback={<p>{t("list_empty")}</p>}
-                    >
-                        <Show 
-                            when={filteredEntries().length > 0} 
-                            fallback={<p>{t("list_no_results")}</p>}
-                        >
-                            <ul class={styles.entryList}>
-                                <For each={filteredEntries()}>
-                                    {(entry) => (
-                                        <li class={styles.entryCard}>
-                                            <div class={styles.entryInfo}>
-                                                <h3><a href={"/entry/" + entry.id}>{entry.title}</a></h3>
-                                                <small>{new Date(entry.created).toLocaleString()}</small>
-                                            </div>
-                                            <div class={styles.entryActions}>
-                                                <button onClick={() => navigate("/edit/" + entry.id)}>
-                                                    {t("list_edit")}
-                                                </button>
-                                                <button class={styles.deleteBtn} onClick={() => promptDelete(entry)}>
-                                                    {t("list_remove")}
-                                                </button>
-                                            </div>
-                                        </li>
-                                    )}
-                                </For>
-                            </ul>
+                <Errored fallback={(err) => <p>{t("error")} {formatError(err())}</p>}>
+                    <Loading fallback={<p>{t("list_loading")}</p>}>
+                        {/* Client-side Search by Title */}
+                        <Show when={entries().length > 0 || searchQuery().trim() !== ""}>
+                            <div class={styles.searchContainer}>
+                                <div class={styles.searchWrapper}>
+                                    <input
+                                        type="text"
+                                        class={styles.searchInput}
+                                        placeholder={t("list_search_placeholder")}
+                                        value={searchQuery()}
+                                        onInput={(e) => setSearchQuery(e.currentTarget.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Escape") setSearchQuery("");
+                                        }}
+                                        aria-label={t("list_search_placeholder")}
+                                    />
+                                    <svg
+                                        class={styles.searchIcon}
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true"
+                                    >
+                                        <circle cx="11" cy="11" r="8" />
+                                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                                    </svg>
+                                    <Show when={searchQuery().trim() !== ""}>
+                                        <button
+                                            type="button"
+                                            class={styles.clearBtn}
+                                            onClick={() => setSearchQuery("")}
+                                            aria-label={t("list_search_clear")}
+                                            title={t("list_search_clear")}
+                                        >
+                                            ✕
+                                        </button>
+                                    </Show>
+                                </div>
+                            </div>
                         </Show>
-                    </Show>
-                </Show>
+                        
+                        <Show 
+                            when={entries().length > 0} 
+                            fallback={<p>{t("list_empty")}</p>}
+                        >
+                            <Show 
+                                when={filteredEntries().length > 0} 
+                                fallback={<p>{t("list_no_results")}</p>}
+                            >
+                                <ul class={styles.entryList}>
+                                    <For each={filteredEntries()}>
+                                        {(entry) => (
+                                            <li class={styles.entryCard}>
+                                                <div class={styles.entryInfo}>
+                                                    <h3><a href={"/entry/" + entry.id}>{entry.title}</a></h3>
+                                                    <small>{new Date(entry.created).toLocaleString()}</small>
+                                                </div>
+                                                <div class={styles.entryActions}>
+                                                    <button onClick={() => navigate("/edit/" + entry.id)}>
+                                                        {t("list_edit")}
+                                                    </button>
+                                                    <button class={styles.deleteBtn} onClick={() => promptDelete(entry)}>
+                                                        {t("list_remove")}
+                                                    </button>
+                                                </div>
+                                            </li>
+                                        )}
+                                    </For>
+                                </ul>
+                            </Show>
+                        </Show>
+                    </Loading>
+                </Errored>
 
                 {/* Delete Confirmation Modal */}
                 <Modal 

@@ -1,5 +1,5 @@
 /* @refresh reload */
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import App from './App.tsx'
 import { I18nProvider } from './i18n/index.tsx'
 import { registerSW } from 'virtual:pwa-register'

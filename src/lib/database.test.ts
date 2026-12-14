@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { flush } from "solid-js";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -239,6 +240,7 @@ describe("PocketBase Backend Integration & Database Tests", () => {
             // Perform login against PocketBase
             const authData = await pb.collection("users").authWithPassword(email, keys.authSecret);
             setVaultKey(keys.encKey);
+            flush();
 
             expect(pb.authStore.isValid).toBe(true);
             expect(pb.authStore.token).toBeTruthy();
@@ -285,6 +287,7 @@ describe("PocketBase Backend Integration & Database Tests", () => {
             // Log in but leave vault locked (simulates page reload where authStore is preserved in localStorage)
             await pb.collection("users").authWithPassword(email, keys.authSecret);
             setVaultKey(null);
+            flush();
             expect(vaultKey()).toBeNull();
             expect(currentUser()).not.toBeNull();
 
@@ -294,6 +297,7 @@ describe("PocketBase Backend Integration & Database Tests", () => {
             const decryptedCanary = await decryptText(fetchedUser.vaultCheck, attemptKeys.encKey);
             expect(decryptedCanary).toBe("success");
             setVaultKey(attemptKeys.encKey);
+            flush();
             expect(vaultKey()).not.toBeNull();
 
             // 2. Failed Unlock: wrong password fails AES-GCM tag verification
@@ -317,12 +321,14 @@ describe("PocketBase Backend Integration & Database Tests", () => {
 
             await pb.collection("users").authWithPassword(email, keys.authSecret);
             setVaultKey(keys.encKey);
+            flush();
 
             expect(currentUser()).not.toBeNull();
             expect(vaultKey()).not.toBeNull();
 
             // Call app's logOut()
             logOut();
+            flush();
 
             expect(pb.authStore.isValid).toBe(false);
             expect(currentUser()).toBeNull();
