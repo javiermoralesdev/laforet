@@ -1,7 +1,9 @@
 # ==========================================
 # Stage 1: Build the SolidJS Frontend
 # ==========================================
-FROM --platform=$BUILDPLATFORM oven/bun:1-alpine AS builder
+# Use Debian-based Bun (glibc) for builder so @solidjs/compiler native bindings work
+# without falling back to wasm32-wasi (which fails under Bun's node:wasi on musl).
+FROM --platform=$BUILDPLATFORM oven/bun:1-slim AS builder
 
 WORKDIR /app
 
