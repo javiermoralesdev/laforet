@@ -1,5 +1,5 @@
-import { Route, Router, type RouteSectionProps } from "@solidjs/router"
-import { lazy } from "solid-js"
+import { createRouter, type RouteSectionProps } from "@solidjs/router"
+import { lazy, Loading } from "solid-js"
 import './App.scss'
 
 const Home = lazy(() => import("./pages/Home"))
@@ -9,10 +9,23 @@ const EditEntry = lazy(() => import("./pages/EditEntry"))
 const Write = lazy(() => import("./pages/Write"))
 const NotFound = lazy(() => import("./pages/NotFround"))
 
+const Router = createRouter({
+  routes: [
+    { path: "/", component: Home },
+    { path: "/signup", component: SignUpForm },
+    { path: "/entry/:id", component: Entry },
+    { path: "/edit/:id", component: EditEntry },
+    { path: "/write", component: Write },
+    { path: "*404", component: NotFound },
+  ],
+})
+
 function RootLayout(props: RouteSectionProps) {
   return (
     <div class="appLayout">
-      <main class="appMain">{props.children}</main>
+      <main class="appMain">
+        <Loading>{props.children}</Loading>
+      </main>
       <footer class="appFooter">
         <p>
           <span class="appName">Laforet</span>
@@ -26,13 +39,8 @@ function RootLayout(props: RouteSectionProps) {
 
 function App() {
   return (
-    <Router root={RootLayout}>
-      <Route path="/" component={Home} />
-      <Route path="/signup" component={SignUpForm} />
-      <Route path="/entry/:id" component={Entry} />
-      <Route path="/edit/:id" component={EditEntry} />
-      <Route path="/write" component={Write} />
-      <Route path="*404" component={NotFound} />
+    <Router>
+      {(props) => <RootLayout {...props} />}
     </Router>
   )
 }

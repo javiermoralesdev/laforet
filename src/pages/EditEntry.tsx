@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from "@solidjs/router";
-import { createEffect, createResource, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { currentUser, pb } from "../lib/pocketbase";
 import Modal from "../lib/Modal";
 import type { EntryDetails } from "./Entry";
@@ -23,30 +23,56 @@ export default function EditEntry() {
     const [errorMessage, setErrorMessage] = createSignal("");
     const [shouldRedirect, setShouldRedirect] = createSignal(false);
     const navigate = useNavigate();
-    const [entry] = createResource(() => params.id, fetchEntry);
+    const [entryReady, setEntryReady] = createSignal(false);
+    const [hasLoadError, setHasLoadError] = createSignal(false);
 
-    createEffect(async () => {
-        if (!params.id) {
-            setErrorMessage(t("editor_err_no_url_id"));
-            setShouldRedirect(true); setIsErrorOpen(true); return;
-        }
-        if (entry.error) {
-            setErrorMessage(t("editor_err_load"));
-            setShouldRedirect(true); setIsErrorOpen(true); return;
-        }
+    const loadedEntry = createMemo(async () => {
+        const id = params.id;
+        if (!id) return { status: "no_id" as const };
         const key = vaultKey();
-        if (!key) return;
-        const data = entry();
-        if (data) {
-            try {
-                setTitle(await decryptText(data.title, key));
-                setBody(await decryptText(data.body, key));
-            } catch (err) {
-                setErrorMessage(t("editor_err_decrypt"));
-                setShouldRedirect(true); setIsErrorOpen(true);
-            }
+        if (!key) return { status: "locked" as const };
+        const data = await fetchEntry(id);
+        try {
+            return {
+                status: "ok" as const,
+                title: await decryptText(data.title, key),
+                body: await decryptText(data.body, key),
+            };
+        } catch {
+            return { status: "decrypt_error" as const };
         }
     });
+
+    createEffect(
+        () => loadedEntry(),
+        {
+            effect: (res) => {
+                if (res.status === "no_id") {
+                    setErrorMessage(t("editor_err_no_url_id"));
+                    setShouldRedirect(true);
+                    setIsErrorOpen(true);
+                    return;
+                }
+                if (res.status === "decrypt_error") {
+                    setErrorMessage(t("editor_err_decrypt"));
+                    setShouldRedirect(true);
+                    setIsErrorOpen(true);
+                    return;
+                }
+                if (res.status === "ok") {
+                    setTitle(res.title);
+                    setBody(res.body);
+                    setEntryReady(true);
+                }
+            },
+            error: () => {
+                setHasLoadError(true);
+                setErrorMessage(t("editor_err_load"));
+                setShouldRedirect(true);
+                setIsErrorOpen(true);
+            },
+        }
+    );
 
     const handleSubmit = async (e: Event) => {
         e.preventDefault();
@@ -82,9 +108,9 @@ export default function EditEntry() {
                     <div class={styles.header}>
                         <input 
                             type="text" class={styles.titleInput} placeholder={t("editor_title_placeholder")} 
-                            value={title()} onInput={(e) => setTitle(e.currentTarget.value)} disabled={entry.loading || !!entry.error} 
+                            value={title()} onInput={(e) => setTitle(e.currentTarget.value)} disabled={!entryReady() || hasLoadError()} 
                         />
-                        <button type="submit" class={styles.saveBtn} disabled={entry.loading || !!entry.error}>{t("editor_save")}</button>
+                        <button type="submit" class={styles.saveBtn} disabled={!entryReady() || hasLoadError()}>{t("editor_save")}</button>
                     </div>
 
                     <div class={styles.tabContainer}>
@@ -94,7 +120,7 @@ export default function EditEntry() {
 
                     <div class={styles.editorBody}>
                         <Show when={activeTab() === "edit"}>
-                            <textarea placeholder={t("editor_body_placeholder")} value={body()} class={styles.bodyInput} onInput={(e) => setBody(e.currentTarget.value)} disabled={entry.loading || !!entry.error} />
+                            <textarea placeholder={t("editor_body_placeholder")} value={body()} class={styles.bodyInput} onInput={(e) => setBody(e.currentTarget.value)} disabled={!entryReady() || hasLoadError()} />
                         </Show>
                         <Show when={activeTab() === "preview"}>
                             <div class={styles.previewPane} innerHTML={marked.parse(body() || t("editor_preview_empty")) as string} />
